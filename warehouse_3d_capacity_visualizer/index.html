@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>仓库库位容量3D可视化工具</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>仓库库位容量3D可视化</h1>
+        </header>
+        
+        <main>
+            <div class="sidebar">
+                <div class="stats-panel">
+                    <h2>统计信息</h2>
+                    <div class="stat-item">
+                        <span class="stat-label">总容量:</span>
+                        <span class="stat-value" id="totalCapacity">0</span> 立方米
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">已占用:</span>
+                        <span class="stat-value" id="totalUsed">0</span> 立方米
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">占用率:</span>
+                        <span class="stat-value" id="utilizationRate">0%</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">冻结库位:</span>
+                        <span class="stat-value" id="frozenCount">0</span> 个
+                    </div>
+                    
+                    <h3>货品类型分布</h3>
+                    <div id="productTypeDistribution"></div>
+                </div>
+                
+                <div class="risk-panel">
+                    <h2>风险识别</h2>
+                    <div id="riskList"></div>
+                </div>
+            </div>
+            
+            <div class="visualization-area">
+                <div class="controls">
+                    <label for="zoneSelect">选择库区:</label>
+                    <select id="zoneSelect"></select>
+                    
+                    <label for="viewMode">视图模式:</label>
+                    <select id="viewMode">
+                        <option value="3d">3D视图</option>
+                        <option value="2d">2D俯视图</option>
+                    </select>
+                </div>
+                
+                <div id="warehouse-container"></div>
+            </div>
+            
+            <div class="detail-panel" id="detailPanel">
+                <div class="detail-header">
+                    <h3>库位详情</h3>
+                    <button id="closeDetail">×</button>
+                </div>
+                <div id="detailContent"></div>
+            </div>
+        </main>
+    </div>
+    
+    <script src="data.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

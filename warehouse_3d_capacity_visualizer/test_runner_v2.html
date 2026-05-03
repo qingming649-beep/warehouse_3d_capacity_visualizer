@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>验证测试运行器 v2</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #00d4ff;
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+        .summary {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: center;
+            gap: 50px;
+        }
+        .summary-item { text-align: center; }
+        .summary-item h3 {
+            font-size: 0.9rem;
+            color: #888;
+            margin-bottom: 5px;
+        }
+        .summary-item .count {
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+        .count.pass { color: #4ade80; }
+        .count.fail { color: #f87171; }
+        .section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 30px;
+        }
+        .section h2 {
+            color: #a78bfa;
+            margin-bottom: 20px;
+            border-bottom: 2px solid rgba(167, 139, 250, 0.3);
+            padding-bottom: 10px;
+        }
+        .test-case {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-left: 4px solid #4ade80;
+        }
+        .test-case.fail { border-left-color: #f87171; }
+        .test-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .test-name { font-weight: bold; font-size: 1rem; }
+        .test-status {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.85rem;
+        }
+        .test-status.pass {
+            background: rgba(74, 222, 128, 0.2);
+            color: #4ade80;
+        }
+        .test-status.fail {
+            background: rgba(248, 113, 113, 0.2);
+            color: #f87171;
+        }
+        .test-values {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            font-size: 0.9rem;
+        }
+        .value-box {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 10px;
+        }
+        .value-box label {
+            display: block;
+            color: #888;
+            font-size: 0.8rem;
+            margin-bottom: 5px;
+        }
+        .value-box .value {
+            font-weight: bold;
+            color: #e0e0e0;
+        }
+        .value-box .value.mismatch { color: #f87171; }
+        .controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        button {
+            background: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 100%);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(167, 139, 250, 0.4);
+        }
+        .zone-group {
+            margin-bottom: 25px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+        }
+        .zone-group h3 {
+            color: #60a5fa;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+        }
+        .test-description {
+            color: #888;
+            font-size: 0.85rem;
+            margin-top: 8px;
+            padding-left: 10px;
+            border-left: 2px solid rgba(167, 139, 250, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔬 验证测试运行器 v2</h1>
+        
+        <div class="controls">
+            <button id="runTests">▶ 运行所有测试</button>
+        </div>
+        
+        <div class="summary" id="summary">
+            <div class="summary-item">
+                <h3>总测试数</h3>
+                <div class="count" id="totalCount">0</div>
+            </div>
+            <div class="summary-item">
+                <h3>通过</h3>
+                <div class="count pass" id="passCount">0</div>
+            </div>
+            <div class="summary-item">
+                <h3>失败</h3>
+                <div class="count fail" id="failCount">0</div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h2>📊 统计规则验证</h2>
+            <div id="statsTests"></div>
+        </div>
+        
+        <div class="section">
+            <h2>⚠️ 风险规则验证</h2>
+            <div id="riskTests"></div>
+        </div>
+    </div>
+    
+    <script>
+    const warehouseData = {
+    zones: [
+        {
+            id: 'zone_a',
+            name: 'A库区 - 常规存储区',
+            allowedProductTypes: ['干货', '普通'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'A1-1-01', zone: 'A', rack: 1, level: 1, slot: 1, capacity: 10, used: 8, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-1-02', zone: 'A', rack: 1, level: 1, slot: 2, capacity: 10, used: 5, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-1-03', zone: 'A', rack: 1, level: 1, slot: 3, capacity: 10, used: 0, productType: null, isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-1-04', zone: 'A', rack: 1, level: 1, slot: 4, capacity: 10, used: 3, productType: '普通', isFrozen: false, hasInOutMark: true }
+                            ]
+                        },
+                        {
+                            id: 'level_2',
+                            name: '二层',
+                            slots: [
+                                { id: 'A1-2-01', zone: 'A', rack: 1, level: 2, slot: 1, capacity: 10, used: 9, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-2-02', zone: 'A', rack: 1, level: 2, slot: 2, capacity: 10, used: 7, productType: '普通', isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-2-03', zone: 'A', rack: 1, level: 2, slot: 3, capacity: 10, used: 6, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-2-04', zone: 'A', rack: 1, level: 2, slot: 4, capacity: 10, used: 2, productType: '普通', isFrozen: true, hasInOutMark: true }
+                            ]
+                        },
+                        {
+                            id: 'level_3',
+                            name: '三层',
+                            slots: [
+                                { id: 'A1-3-01', zone: 'A', rack: 1, level: 3, slot: 1, capacity: 10, used: 10, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-3-02', zone: 'A', rack: 1, level: 3, slot: 2, capacity: 10, used: 8, productType: '普通', isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-3-03', zone: 'A', rack: 1, level: 3, slot: 3, capacity: 10, used: 9, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A1-3-04', zone: 'A', rack: 1, level: 3, slot: 4, capacity: 10, used: 0, productType: null, isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    id: 'rack_2',
+                    name: '货架2',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'A2-1-01', zone: 'A', rack: 2, level: 1, slot: 1, capacity: 10, used: 4, productType: '普通', isFrozen: false, hasInOutMark: false },
+                                { id: 'A2-1-02', zone: 'A', rack: 2, level: 1, slot: 2, capacity: 10, used: 6, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A2-1-03', zone: 'A', rack: 2, level: 1, slot: 3, capacity: 10, used: 3, productType: '普通', isFrozen: false, hasInOutMark: false },
+                                { id: 'A2-1-04', zone: 'A', rack: 2, level: 1, slot: 4, capacity: 10, used: 7, productType: '干货', isFrozen: false, hasInOutMark: false }
+                            ]
+                        },
+                        {
+                            id: 'level_2',
+                            name: '二层',
+                            slots: [
+                                { id: 'A2-2-01', zone: 'A', rack: 2, level: 2, slot: 1, capacity: 10, used: 5, productType: '普通', isFrozen: false, hasInOutMark: false },
+                                { id: 'A2-2-02', zone: 'A', rack: 2, level: 2, slot: 2, capacity: 10, used: 8, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A2-2-03', zone: 'A', rack: 2, level: 2, slot: 3, capacity: 10, used: 0, productType: null, isFrozen: true, hasInOutMark: false },
+                                { id: 'A2-2-04', zone: 'A', rack: 2, level: 2, slot: 4, capacity: 10, used: 2, productType: '普通', isFrozen: false, hasInOutMark: false }
+                            ]
+                        },
+                        {
+                            id: 'level_3',
+                            name: '三层',
+                            slots: [
+                                { id: 'A2-3-01', zone: 'A', rack: 2, level: 3, slot: 1, capacity: 10, used: 9, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A2-3-02', zone: 'A', rack: 2, level: 3, slot: 2, capacity: 10, used: 7, productType: '普通', isFrozen: false, hasInOutMark: false },
+                                { id: 'A2-3-03', zone: 'A', rack: 2, level: 3, slot: 3, capacity: 10, used: 5, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'A2-3-04', zone: 'A', rack: 2, level: 3, slot: 4, capacity: 10, used: 1, productType: '普通', isFrozen: false, hasInOutMark: true }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_b',
+            name: 'B库区 - 冷链存储区',
+            allowedProductTypes: ['冷链'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'B1-1-01', zone: 'B', rack: 1, level: 1, slot: 1, capacity: 12, used: 10, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-1-02', zone: 'B', rack: 1, level: 1, slot: 2, capacity: 12, used: 8, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-1-03', zone: 'B', rack: 1, level: 1, slot: 3, capacity: 12, used: 5, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-1-04', zone: 'B', rack: 1, level: 1, slot: 4, capacity: 12, used: 0, productType: null, isFrozen: false, hasInOutMark: false }
+                            ]
+                        },
+                        {
+                            id: 'level_2',
+                            name: '二层',
+                            slots: [
+                                { id: 'B1-2-01', zone: 'B', rack: 1, level: 2, slot: 1, capacity: 12, used: 11, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-2-02', zone: 'B', rack: 1, level: 2, slot: 2, capacity: 12, used: 9, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-2-03', zone: 'B', rack: 1, level: 2, slot: 3, capacity: 12, used: 7, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-2-04', zone: 'B', rack: 1, level: 2, slot: 4, capacity: 12, used: 3, productType: '普通', isFrozen: false, hasInOutMark: false }
+                            ]
+                        },
+                        {
+                            id: 'level_3',
+                            name: '三层',
+                            slots: [
+                                { id: 'B1-3-01', zone: 'B', rack: 1, level: 3, slot: 1, capacity: 12, used: 12, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-3-02', zone: 'B', rack: 1, level: 3, slot: 2, capacity: 12, used: 10, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-3-03', zone: 'B', rack: 1, level: 3, slot: 3, capacity: 12, used: 8, productType: '冷链', isFrozen: false, hasInOutMark: false },
+                                { id: 'B1-3-04', zone: 'B', rack: 1, level: 3, slot: 4, capacity: 12, used: 0, productType: null, isFrozen: true, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_c',
+            name: 'C库区 - 危险品存储区',
+            allowedProductTypes: ['危险品'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'C1-1-01', zone: 'C', rack: 1, level: 1, slot: 1, capacity: 8, used: 6, productType: '危险品', isFrozen: false, hasInOutMark: false },
+                                { id: 'C1-1-02', zone: 'C', rack: 1, level: 1, slot: 2, capacity: 8, used: 4, productType: '危险品', isFrozen: false, hasInOutMark: false },
+                                { id: 'C1-1-03', zone: 'C', rack: 1, level: 1, slot: 3, capacity: 8, used: 0, productType: null, isFrozen: false, hasInOutMark: false },
+                                { id: 'C1-1-04', zone: 'C', rack: 1, level: 1, slot: 4, capacity: 8, used: 2, productType: '危险品', isFrozen: false, hasInOutMark: false }
+                            ]
+                        },
+                        {
+                            id: 'level_2',
+                            name: '二层',
+                            slots: [
+                                { id: 'C1-2-01', zone: 'C', rack: 1, level: 2, slot: 1, capacity: 8, used: 7, productType: '危险品', isFrozen: false, hasInOutMark: false },
+                                { id: 'C1-2-02', zone: 'C', rack: 1, level: 2, slot: 2, capacity: 8, used: 5, productType: '危险品', isFrozen: false, hasInOutMark: false },
+                                { id: 'C1-2-03', zone: 'C', rack: 1, level: 2, slot: 3, capacity: 8, used: 3, productType: '危险品', isFrozen: false, hasInOutMark: false },
+                                { id: 'C1-2-04', zone: 'C', rack: 1, level: 2, slot: 4, capacity: 8, used: 1, productType: '危险品', isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_empty',
+            name: '边界-空库区',
+            allowedProductTypes: ['干货', '普通'],
+            racks: []
+        },
+        {
+            id: 'zone_zero_cap',
+            name: '边界-容量为0库区',
+            allowedProductTypes: ['普通'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'ZERO-1-01', zone: 'ZERO', rack: 1, level: 1, slot: 1, capacity: 0, used: 0, productType: null, isFrozen: false, hasInOutMark: false },
+                                { id: 'ZERO-1-02', zone: 'ZERO', rack: 1, level: 1, slot: 2, capacity: 0, used: 5, productType: '普通', isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_over_cap',
+            name: '边界-容量超限库区',
+            allowedProductTypes: ['干货'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'OVER-1-01', zone: 'OVER', rack: 1, level: 1, slot: 1, capacity: 10, used: 15, productType: '干货', isFrozen: false, hasInOutMark: false },
+                                { id: 'OVER-1-02', zone: 'OVER', rack: 1, level: 1, slot: 2, capacity: 10, used: 8, productType: '干货', isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_unknown_type',
+            name: '边界-未知货品类型库区',
+            allowedProductTypes: ['干货', '普通'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'UNKNOWN-1-01', zone: 'UNKNOWN', rack: 1, level: 1, slot: 1, capacity: 10, used: 5, productType: '未知类型', isFrozen: false, hasInOutMark: false },
+                                { id: 'UNKNOWN-1-02', zone: 'UNKNOWN', rack: 1, level: 1, slot: 2, capacity: 10, used: 0, productType: null, isFrozen: false, hasInOutMark: false },
+                                { id: 'UNKNOWN-1-03', zone: 'UNKNOWN', rack: 1, level: 1, slot: 3, capacity: 10, used: 3, productType: '', isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_frozen_goods',
+            name: '边界-冻结库位有货库区',
+            allowedProductTypes: ['普通'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'FROZEN-1-01', zone: 'FROZEN', rack: 1, level: 1, slot: 1, capacity: 10, used: 5, productType: '普通', isFrozen: true, hasInOutMark: false },
+                                { id: 'FROZEN-1-02', zone: 'FROZEN', rack: 1, level: 1, slot: 2, capacity: 10, used: 0, productType: null, isFrozen: true, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_boundary_90',
+            name: '边界-库区占用率刚好90%',
+            allowedProductTypes: ['干货'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'B90-1-01', zone: 'B90', rack: 1, level: 1, slot: 1, capacity: 10, used: 9, productType: '干货', isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_boundary_90_plus',
+            name: '边界-库区占用率超过90%',
+            allowedProductTypes: ['干货'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'B90P-1-01', zone: 'B90P', rack: 1, level: 1, slot: 1, capacity: 100, used: 91, productType: '干货', isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_boundary_95',
+            name: '边界-单库位占用率刚好95%',
+            allowedProductTypes: ['普通'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'B95-1-01', zone: 'B95', rack: 1, level: 1, slot: 1, capacity: 100, used: 95, productType: '普通', isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            id: 'zone_boundary_95_plus',
+            name: '边界-单库位占用率超过95%',
+            allowedProductTypes: ['普通'],
+            racks: [
+                {
+                    id: 'rack_1',
+                    name: '货架1',
+                    levels: [
+                        {
+                            id: 'level_1',
+                            name: '一层',
+                            slots: [
+                                { id: 'B95P-1-01', zone: 'B95P', rack: 1, level: 1, slot: 1, capacity: 100, used: 96, productType: '普通', isFrozen: false, hasInOutMark: false }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+};
+
+const testCases = {
+    statsTests: [
+        {
+            zoneId: 'zone_a',
+            name: 'A库区 - 总容量',
+            field: 'totalCapacity',
+            expected: 240,
+            unit: ' m³',
+            description: '2货架 × 3层 × 4库位 × 10m³ = 240m³'
+        },
+        {
+            zoneId: 'zone_a',
+            name: 'A库区 - 已占用体积',
+            field: 'totalUsed',
+            expected: 124,
+            unit: ' m³',
+            description: '货架1:67 + 货架2:57 = 124m³'
+        },
+        {
+            zoneId: 'zone_a',
+            name: 'A库区 - 占用率',
+            field: 'utilizationRate',
+            expected: 51.67,
+            unit: '%',
+            description: '124 ÷ 240 × 100 = 51.67%'
+        },
+        {
+            zoneId: 'zone_a',
+            name: 'A库区 - 冻结库位数量',
+            field: 'frozenCount',
+            expected: 2,
+            unit: ' 个',
+            description: 'A1-2-04 和 A2-2-03 共2个'
+        },
+        {
+            zoneId: 'zone_a',
+            name: 'A库区 - 干货类型占比体积',
+            field: 'productType',
+            productType: '干货',
+            expected: 82,
+            unit: ' m³',
+            description: 'A库区所有干货库位的已占用体积总和'
+        },
+        {
+            zoneId: 'zone_a',
+            name: 'A库区 - 普通类型占比体积',
+            field: 'productType',
+            productType: '普通',
+            expected: 42,
+            unit: ' m³',
+            description: 'A库区所有普通货品库位的已占用体积总和'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B库区 - 总容量',
+            field: 'totalCapacity',
+            expected: 144,
+            unit: ' m³',
+            description: '1货架 × 3层 × 4库位 × 12m³ = 144m³'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B库区 - 已占用体积',
+            field: 'totalUsed',
+            expected: 83,
+            unit: ' m³',
+            description: '一层:23 + 二层:30 + 三层:30 = 83m³'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B库区 - 占用率',
+            field: 'utilizationRate',
+            expected: 57.64,
+            unit: '%',
+            description: '83 ÷ 144 × 100 = 57.64%'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B库区 - 冻结库位数量',
+            field: 'frozenCount',
+            expected: 1,
+            unit: ' 个',
+            description: 'B1-3-04 共1个'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B库区 - 冷链类型占比体积',
+            field: 'productType',
+            productType: '冷链',
+            expected: 80,
+            unit: ' m³',
+            description: 'B库区所有冷链库位的已占用体积总和'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B库区 - 普通类型占比体积(放错)',
+            field: 'productType',
+            productType: '普通',
+            expected: 3,
+            unit: ' m³',
+            description: 'B1-2-04 普通货品放错冷链库区，占用3m³'
+        },
+        {
+            zoneId: 'zone_c',
+            name: 'C库区 - 总容量',
+            field: 'totalCapacity',
+            expected: 64,
+            unit: ' m³',
+            description: '1货架 × 2层 × 4库位 × 8m³ = 64m³'
+        },
+        {
+            zoneId: 'zone_c',
+            name: 'C库区 - 已占用体积',
+            field: 'totalUsed',
+            expected: 28,
+            unit: ' m³',
+            description: '一层:12 + 二层:16 = 28m³'
+        },
+        {
+            zoneId: 'zone_c',
+            name: 'C库区 - 占用率',
+            field: 'utilizationRate',
+            expected: 43.75,
+            unit: '%',
+            description: '28 ÷ 64 × 100 = 43.75%'
+        },
+        {
+            zoneId: 'zone_c',
+            name: 'C库区 - 冻结库位数量',
+            field: 'frozenCount',
+            expected: 0,
+            unit: ' 个',
+            description: 'C库区无冻结库位'
+        },
+        {
+            zoneId: 'zone_c',
+            name: 'C库区 - 危险品类型占比体积',
+            field: 'productType',
+            productType: '危险品',
+            expected: 28,
+            unit: ' m³',
+            description: 'C库区所有危险品库位的已占用体积总和'
+        },
+        {
+            zoneId: 'zone_empty',
+            name: '空库区 - 总容量',
+            field: 'totalCapacity',
+            expected: 0,
+            unit: ' m³',
+            description: '空库区没有货架，总容量应为0'
+        },
+        {
+            zoneId: 'zone_empty',
+            name: '空库区 - 已占用体积',
+            field: 'totalUsed',
+            expected: 0,
+            unit: ' m³',
+            description: '空库区没有库位，已占用应为0'
+        },
+        {
+            zoneId: 'zone_empty',
+            name: '空库区 - 占用率',
+            field: 'utilizationRate',
+            expected: 0,
+            unit: '%',
+            description: '空库区占用率应为0%，不能是NaN'
+        },
+        {
+            zoneId: 'zone_empty',
+            name: '空库区 - 冻结库位数量',
+            field: 'frozenCount',
+            expected: 0,
+            unit: ' 个',
+            description: '空库区冻结库位数量应为0'
+        },
+        {
+            zoneId: 'zone_zero_cap',
+            name: '容量为0库区 - 总容量',
+            field: 'totalCapacity',
+            expected: 0,
+            unit: ' m³',
+            description: '2个capacity为0的库位，总容量为0'
+        },
+        {
+            zoneId: 'zone_zero_cap',
+            name: '容量为0库区 - 已占用体积',
+            field: 'totalUsed',
+            expected: 5,
+            unit: ' m³',
+            description: 'ZERO-1-02的used=5，总占用为5'
+        },
+        {
+            zoneId: 'zone_zero_cap',
+            name: '容量为0库区 - 占用率',
+            field: 'utilizationRate',
+            expected: 0,
+            unit: '%',
+            description: '总容量为0时，占用率应为0%，不能是NaN或Infinity'
+        }
+    ],
+    riskTests: [
+        {
+            zoneId: 'zone_a',
+            name: 'A库区 - 库区占用率超过90%?',
+            rule: 'highUtilizationZone',
+            expected: false,
+            description: '阈值: 90%，实际: 51.67% → 不应触发高占用风险'
+        },
+        {
+            zoneId: 'zone_a',
+            name: 'A1-2-04 - 冻结库位有出入库标记?',
+            rule: 'frozenWithInOut',
+            slotId: 'A1-2-04',
+            expected: true,
+            description: 'isFrozen=true 且 hasInOutMark=true → 应检测到风险'
+        },
+        {
+            zoneId: 'zone_a',
+            name: 'A1-3-01 - 单库位占用率超过95%?',
+            rule: 'highUtilizationSlot',
+            slotId: 'A1-3-01',
+            expected: true,
+            description: '阈值: 95%，实际: 10/10=100% → 应检测到风险'
+        },
+        {
+            zoneId: 'zone_a',
+            name: 'A1-2-01 - 货品类型放错库区?',
+            rule: 'misalignedProduct',
+            slotId: 'A1-2-01',
+            expected: false,
+            description: 'A库区允许: 干货、普通。该库位货品: 干货 → 正常'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B库区 - 库区占用率超过90%?',
+            rule: 'highUtilizationZone',
+            expected: false,
+            description: '阈值: 90%，实际: 57.64% → 不应触发高占用风险'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B1-2-04 - 货品类型放错库区?',
+            rule: 'misalignedProduct',
+            slotId: 'B1-2-04',
+            expected: true,
+            description: 'B库区允许: 冷链。该库位货品: 普通 → 应检测到放错风险'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B1-3-01 - 单库位占用率超过95%?',
+            rule: 'highUtilizationSlot',
+            slotId: 'B1-3-01',
+            expected: true,
+            description: '阈值: 95%，实际: 12/12=100% → 应检测到风险'
+        },
+        {
+            zoneId: 'zone_b',
+            name: 'B1-3-04 - 冻结库位有出入库标记?',
+            rule: 'frozenWithInOut',
+            slotId: 'B1-3-04',
+            expected: false,
+            description: 'isFrozen=true 但 hasInOutMark=false → 正常'
+        },
+        {
+            zoneId: 'zone_c',
+            name: 'C库区 - 库区占用率超过90%?',
+            rule: 'highUtilizationZone',
+            expected: false,
+            description: '阈值: 90%，实际: 43.75% → 不应触发高占用风险'
+        },
+        {
+            zoneId: 'zone_c',
+            name: 'C1-2-01 - 单库位占用率超过95%?',
+            rule: 'highUtilizationSlot',
+            slotId: 'C1-2-01',
+            expected: false,
+            description: '阈值: 95%，实际: 7/8=87.5% → 不应检测到风险'
+        },
+        {
+            zoneId: 'zone_c',
+            name: 'C1-1-01 - 货品类型放错库区?',
+            rule: 'misalignedProduct',
+            slotId: 'C1-1-01',
+            expected: false,
+            description: 'C库区允许: 危险品。该库位货品: 危险品 → 正常'
+        },
+        {
+            zoneId: 'zone_over_cap',
+            name: 'OVER-1-01 - used > capacity 触发容量超限?',
+            rule: 'overCapacity',
+            slotId: 'OVER-1-01',
+            expected: true,
+            description: 'capacity=10, used=15 → 15>10，应检测到容量超限'
+        },
+        {
+            zoneId: 'zone_over_cap',
+            name: 'OVER-1-02 - used <= capacity 不触发容量超限?',
+            rule: 'overCapacity',
+            slotId: 'OVER-1-02',
+            expected: false,
+            description: 'capacity=10, used=8 → 8<=10，正常'
+        },
+        {
+            zoneId: 'zone_unknown_type',
+            name: 'UNKNOWN-1-01 - 未知货品类型触发异常?',
+            rule: 'unknownType',
+            slotId: 'UNKNOWN-1-01',
+            expected: true,
+            description: 'productType="未知类型" 不在已知列表，应检测到异常'
+        },
+        {
+            zoneId: 'zone_unknown_type',
+            name: 'UNKNOWN-1-02 - productType=null 不触发异常?',
+            rule: 'unknownType',
+            slotId: 'UNKNOWN-1-02',
+            expected: false,
+            description: 'productType=null 表示空库位，正常'
+        },
+        {
+            zoneId: 'zone_unknown_type',
+            name: 'UNKNOWN-1-03 - productType为空字符串触发异常?',
+            rule: 'unknownType',
+            slotId: 'UNKNOWN-1-03',
+            expected: true,
+            description: 'productType="" 空字符串，应检测到异常'
+        },
+        {
+            zoneId: 'zone_frozen_goods',
+            name: 'FROZEN-1-01 - 冻结库位有货触发风险?',
+            rule: 'frozenWithGoods',
+            slotId: 'FROZEN-1-01',
+            expected: true,
+            description: 'isFrozen=true 且 used=5>0 → 应检测到冻结库位有货'
+        },
+        {
+            zoneId: 'zone_frozen_goods',
+            name: 'FROZEN-1-02 - 冻结库位空库位不触发?',
+            rule: 'frozenWithGoods',
+            slotId: 'FROZEN-1-02',
+            expected: false,
+            description: 'isFrozen=true 但 used=0 → 正常'
+        },
+        {
+            zoneId: 'zone_boundary_90',
+            name: '库区占用率刚好90% - 算高占用?',
+            rule: 'highUtilizationZone',
+            expected: false,
+            description: '规则: >90% 才算。刚好90% → 不算'
+        },
+        {
+            zoneId: 'zone_boundary_90_plus',
+            name: '库区占用率91% - 算高占用?',
+            rule: 'highUtilizationZone',
+            expected: true,
+            description: '规则: >90% 才算。91%>90% → 算'
+        },
+        {
+            zoneId: 'zone_boundary_95',
+            name: '单库位占用率刚好95% - 算高占用?',
+            rule: 'highUtilizationSlot',
+            slotId: 'B95-1-01',
+            expected: false,
+            description: '规则: >95% 才算。刚好95% → 不算'
+        },
+        {
+            zoneId: 'zone_boundary_95_plus',
+            name: '单库位占用率96% - 算高占用?',
+            rule: 'highUtilizationSlot',
+            slotId: 'B95P-1-01',
+            expected: true,
+            description: '规则: >95% 才算。96%>95% → 算'
+        },
+        {
+            zoneId: 'zone_zero_cap',
+            name: 'ZERO-1-02 - capacity=0 且 used>0 触发容量超限?',
+            rule: 'overCapacity',
+            slotId: 'ZERO-1-02',
+            expected: true,
+            description: 'capacity=0, used=5 → 5>0，应检测到容量超限'
+        }
+    ]
+};
+
+const TEST_CONFIG = {
+    zoneHighUtilizationThreshold: 90,
+    zoneHighUtilizationOperator: '>',
+    slotHighUtilizationThreshold: 95,
+    slotHighUtilizationOperator: '>',
+    knownProductTypes: ['干货', '普通', '冷链', '危险品']
+};
+
+function calculateZoneStats(zone) {
+    let totalCapacity = 0;
+    let totalUsed = 0;
+    let frozenCount = 0;
+    const productTypeVolumes = {};
+    
+    const risks = {
+        overCapacitySlots: [],
+        unknownTypeSlots: [],
+        frozenWithGoodsSlots: [],
+        frozenWithInOutSlots: [],
+        misalignedTypeSlots: [],
+        highUtilizationSlots: [],
+        zoneHighUtilization: false
+    };
+    
+    if (!zone || !zone.racks) {
+        return {
+            totalCapacity: 0,
+            totalUsed: 0,
+            utilizationRate: 0,
+            frozenCount: 0,
+            productTypeVolumes: {},
+            ...risks
+        };
+    }
+    
+    const allowedTypes = zone.allowedProductTypes || [];
+    
+    zone.racks.forEach(rack => {
+        if (!rack.levels) return;
+        rack.levels.forEach(level => {
+            if (!level.slots) return;
+            level.slots.forEach(slot => {
+                totalCapacity += slot.capacity;
+                totalUsed += slot.used;
+                
+                if (slot.isFrozen) {
+                    frozenCount++;
+                }
+                
+                if (slot.productType && slot.productType !== '') {
+                    if (!productTypeVolumes[slot.productType]) {
+                        productTypeVolumes[slot.productType] = 0;
+                    }
+                    productTypeVolumes[slot.productType] += slot.used;
+                }
+                
+                if (slot.used > slot.capacity) {
+                    risks.overCapacitySlots.push({
+                        id: slot.id,
+                        capacity: slot.capacity,
+                        used: slot.used
+                    });
+                }
+                
+                if (slot.productType && slot.productType !== '' && 
+                    !TEST_CONFIG.knownProductTypes.includes(slot.productType)) {
+                    risks.unknownTypeSlots.push({
+                        id: slot.id,
+                        productType: slot.productType
+                    });
+                }
+                
+                if (slot.productType === '') {
+                    risks.unknownTypeSlots.push({
+                        id: slot.id,
+                        productType: '(空字符串)'
+                    });
+                }
+                
+                if (slot.isFrozen && slot.used > 0) {
+                    risks.frozenWithGoodsSlots.push({
+                        id: slot.id,
+                        used: slot.used
+                    });
+                }
+                
+                if (slot.isFrozen && slot.hasInOutMark) {
+                    risks.frozenWithInOutSlots.push({
+                        id: slot.id
+                    });
+                }
+                
+                if (slot.productType && slot.productType !== '' && 
+                    !allowedTypes.includes(slot.productType)) {
+                    risks.misalignedTypeSlots.push({
+                        id: slot.id,
+                        productType: slot.productType,
+                        allowedTypes: allowedTypes
+                    });
+                }
+                
+                const slotUtilization = slot.capacity > 0 ? (slot.used / slot.capacity) * 100 : 0;
+                let isHighSlotUtilization = false;
+                if (TEST_CONFIG.slotHighUtilizationOperator === '>') {
+                    isHighSlotUtilization = slotUtilization > TEST_CONFIG.slotHighUtilizationThreshold;
+                } else {
+                    isHighSlotUtilization = slotUtilization >= TEST_CONFIG.slotHighUtilizationThreshold;
+                }
+                
+                if (isHighSlotUtilization && slot.used > 0) {
+                    risks.highUtilizationSlots.push({
+                        id: slot.id,
+                        utilization: slotUtilization
+                    });
+                }
+            });
+        });
+    });
+    
+    const utilizationRate = totalCapacity > 0 ? (totalUsed / totalCapacity) * 100 : 0;
+    
+    let isZoneHighUtilization = false;
+    if (TEST_CONFIG.zoneHighUtilizationOperator === '>') {
+        isZoneHighUtilization = utilizationRate > TEST_CONFIG.zoneHighUtilizationThreshold;
+    } else {
+        isZoneHighUtilization = utilizationRate >= TEST_CONFIG.zoneHighUtilizationThreshold;
+    }
+    risks.zoneHighUtilization = isZoneHighUtilization;
+    
+    return {
+        totalCapacity,
+        totalUsed,
+        utilizationRate,
+        frozenCount,
+        productTypeVolumes,
+        ...risks
+    };
+}
+
+function runAllTests() {
+    const results = {
+        total: 0,
+        pass: 0,
+        fail: 0,
+        statsTests: [],
+        riskTests: []
+    };
+    
+    testCases.statsTests.forEach(test => {
+        const zone = warehouseData.zones.find(z => z.id === test.zoneId);
+        const stats = calculateZoneStats(zone);
+        
+        let actualValue;
+        switch (test.field) {
+            case 'totalCapacity':
+                actualValue = stats.totalCapacity;
+                break;
+            case 'totalUsed':
+                actualValue = stats.totalUsed;
+                break;
+            case 'utilizationRate':
+                actualValue = parseFloat(stats.utilizationRate.toFixed(2));
+                break;
+            case 'frozenCount':
+                actualValue = stats.frozenCount;
+                break;
+            case 'productType':
+                actualValue = stats.productTypeVolumes[test.productType] || 0;
+                break;
+        }
+        
+        const passed = actualValue === test.expected;
+        
+        results.total++;
+        if (passed) results.pass++;
+        else results.fail++;
+        
+        results.statsTests.push({
+            ...test,
+            actual: actualValue,
+            passed
+        });
+    });
+    
+    testCases.riskTests.forEach(test => {
+        const zone = warehouseData.zones.find(z => z.id === test.zoneId);
+        const stats = calculateZoneStats(zone);
+        
+        let actualValue;
+        let passed;
+        
+        switch (test.rule) {
+            case 'highUtilizationZone':
+                actualValue = stats.zoneHighUtilization;
+                passed = actualValue === test.expected;
+                break;
+            case 'misalignedProduct':
+            case 'misalignedType':
+                actualValue = stats.misalignedTypeSlots.some(s => s.id === test.slotId);
+                passed = actualValue === test.expected;
+                break;
+            case 'frozenWithInOut':
+                actualValue = stats.frozenWithInOutSlots.some(s => s.id === test.slotId);
+                passed = actualValue === test.expected;
+                break;
+            case 'highUtilizationSlot':
+                actualValue = stats.highUtilizationSlots.some(s => s.id === test.slotId);
+                passed = actualValue === test.expected;
+                break;
+            case 'overCapacity':
+                actualValue = stats.overCapacitySlots.some(s => s.id === test.slotId);
+                passed = actualValue === test.expected;
+                break;
+            case 'unknownType':
+                actualValue = stats.unknownTypeSlots.some(s => s.id === test.slotId);
+                passed = actualValue === test.expected;
+                break;
+            case 'frozenWithGoods':
+                actualValue = stats.frozenWithGoodsSlots.some(s => s.id === test.slotId);
+                passed = actualValue === test.expected;
+                break;
+        }
+        
+        results.total++;
+        if (passed) results.pass++;
+        else results.fail++;
+        
+        results.riskTests.push({
+            ...test,
+            actual: actualValue,
+            passed
+        });
+    });
+    
+    return results;
+}
+
+function renderResults(results) {
+    document.getElementById('totalCount').textContent = results.total;
+    document.getElementById('passCount').textContent = results.pass;
+    document.getElementById('failCount').textContent = results.fail;
+    
+    const statsContainer = document.getElementById('statsTests');
+    statsContainer.innerHTML = '';
+    
+    const zoneGroups = {};
+    results.statsTests.forEach(test => {
+        if (!zoneGroups[test.zoneId]) {
+            zoneGroups[test.zoneId] = [];
+        }
+        zoneGroups[test.zoneId].push(test);
+    });
+    
+    for (const [zoneId, tests] of Object.entries(zoneGroups)) {
+        const zoneName = warehouseData.zones.find(z => z.id === zoneId)?.name || zoneId;
+        const groupDiv = document.createElement('div');
+        groupDiv.className = 'zone-group';
+        groupDiv.innerHTML = `<h3>${zoneName}</h3>`;
+        
+        tests.forEach(test => {
+            const testDiv = document.createElement('div');
+            testDiv.className = `test-case ${test.passed ? '' : 'fail'}`;
+            
+            testDiv.innerHTML = `
+                <div class="test-header">
+                    <div class="test-name">${test.name}</div>
+                    <span class="test-status ${test.passed ? 'pass' : 'fail'}">${test.passed ? 'PASS' : 'FAIL'}</span>
+                </div>
+                <div class="test-values">
+                    <div class="value-box">
+                        <label>预期值</label>
+                        <div class="value">${test.expected}${test.unit || ''}</div>
+                    </div>
+                    <div class="value-box">
+                        <label>实际值</label>
+                        <div class="value ${test.passed ? '' : 'mismatch'}">${test.actual}${test.unit || ''}</div>
+                    </div>
+                    <div class="value-box">
+                        <label>结果</label>
+                        <div class="value">${test.passed ? '✓ 一致' : '✗ 不一致'}</div>
+                    </div>
+                </div>
+                ${test.description ? `<div class="test-description">${test.description}</div>` : ''}
+            `;
+            
+            groupDiv.appendChild(testDiv);
+        });
+        
+        statsContainer.appendChild(groupDiv);
+    }
+    
+    const riskContainer = document.getElementById('riskTests');
+    riskContainer.innerHTML = '';
+    
+    const riskZoneGroups = {};
+    results.riskTests.forEach(test => {
+        if (!riskZoneGroups[test.zoneId]) {
+            riskZoneGroups[test.zoneId] = [];
+        }
+        riskZoneGroups[test.zoneId].push(test);
+    });
+    
+    for (const [zoneId, tests] of Object.entries(riskZoneGroups)) {
+        const zoneName = warehouseData.zones.find(z => z.id === zoneId)?.name || zoneId;
+        const groupDiv = document.createElement('div');
+        groupDiv.className = 'zone-group';
+        groupDiv.innerHTML = `<h3>${zoneName}</h3>`;
+        
+        tests.forEach(test => {
+            const testDiv = document.createElement('div');
+            testDiv.className = `test-case ${test.passed ? '' : 'fail'}`;
+            
+            const expectedStr = test.expected ? '是 (应检测到)' : '否 (不应检测到)';
+            const actualStr = test.actual ? '是 (已检测到)' : '否 (未检测到)';
+            
+            testDiv.innerHTML = `
+                <div class="test-header">
+                    <div class="test-name">${test.name}</div>
+                    <span class="test-status ${test.passed ? 'pass' : 'fail'}">${test.passed ? 'PASS' : 'FAIL'}</span>
+                </div>
+                <div class="test-values">
+                    <div class="value-box">
+                        <label>预期值</label>
+                        <div class="value">${expectedStr}</div>
+                    </div>
+                    <div class="value-box">
+                        <label>实际值</label>
+                        <div class="value ${test.passed ? '' : 'mismatch'}">${actualStr}</div>
+                    </div>
+                    <div class="value-box">
+                        <label>结果</label>
+                        <div class="value">${test.passed ? '✓ 一致' : '✗ 不一致'}</div>
+                    </div>
+                </div>
+                ${test.description ? `<div class="test-description">${test.description}</div>` : ''}
+            `;
+            
+            groupDiv.appendChild(testDiv);
+        });
+        
+        riskContainer.appendChild(groupDiv);
+    }
+}
+
+document.getElementById('runTests').addEventListener('click', () => {
+    const results = runAllTests();
+    renderResults(results);
+    console.log('测试结果:', results);
+});
+
+window.addEventListener('load', () => {
+    const results = runAllTests();
+    renderResults(results);
+    console.log('测试结果:', results);
+});
+    </script>
+</body>
+</html>

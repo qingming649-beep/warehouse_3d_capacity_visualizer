@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>验证测试运行器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            color: #00d4ff;
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+        .summary {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: center;
+            gap: 50px;
+        }
+        .summary-item {
+            text-align: center;
+        }
+        .summary-item h3 {
+            font-size: 0.9rem;
+            color: #888;
+            margin-bottom: 5px;
+        }
+        .summary-item .count {
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+        .count.pass { color: #4ade80; }
+        .count.fail { color: #f87171; }
+        .section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 30px;
+        }
+        .section h2 {
+            color: #a78bfa;
+            margin-bottom: 20px;
+            border-bottom: 2px solid rgba(167, 139, 250, 0.3);
+            padding-bottom: 10px;
+        }
+        .test-case {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-left: 4px solid #4ade80;
+        }
+        .test-case.fail {
+            border-left-color: #f87171;
+        }
+        .test-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .test-name {
+            font-weight: bold;
+            font-size: 1rem;
+        }
+        .test-status {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.85rem;
+        }
+        .test-status.pass {
+            background: rgba(74, 222, 128, 0.2);
+            color: #4ade80;
+        }
+        .test-status.fail {
+            background: rgba(248, 113, 113, 0.2);
+            color: #f87171;
+        }
+        .test-values {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            font-size: 0.9rem;
+        }
+        .value-box {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 10px;
+        }
+        .value-box label {
+            display: block;
+            color: #888;
+            font-size: 0.8rem;
+            margin-bottom: 5px;
+        }
+        .value-box .value {
+            font-weight: bold;
+            color: #e0e0e0;
+        }
+        .value-box .value.mismatch {
+            color: #f87171;
+        }
+        .controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        button {
+            background: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 100%);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(167, 139, 250, 0.4);
+        }
+        .zone-group {
+            margin-bottom: 25px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+        }
+        .zone-group h3 {
+            color: #60a5fa;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+        }
+        .test-description {
+            color: #888;
+            font-size: 0.85rem;
+            margin-top: 8px;
+            padding-left: 10px;
+            border-left: 2px solid rgba(167, 139, 250, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔬 验证测试运行器</h1>
+        
+        <div class="controls">
+            <button id="runTests">▶ 运行所有测试</button>
+        </div>
+        
+        <div class="summary" id="summary">
+            <div class="summary-item">
+                <h3>总测试数</h3>
+                <div class="count" id="totalCount">0</div>
+            </div>
+            <div class="summary-item">
+                <h3>通过</h3>
+                <div class="count pass" id="passCount">0</div>
+            </div>
+            <div class="summary-item">
+                <h3>失败</h3>
+                <div class="count fail" id="failCount">0</div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h2>📊 统计规则验证</h2>
+            <div id="statsTests"></div>
+        </div>
+        
+        <div class="section">
+            <h2>⚠️ 风险规则验证</h2>
+            <div id="riskTests"></div>
+        </div>
+    </div>
+    
+    <script src="data.js"></script>
+    <script src="test_cases.js"></script>
+    <script>
+        const TEST_RISK_CONFIG = {
+            zoneHighUtilizationThreshold: 90,
+            zoneHighUtilizationOperator: '>',
+            slotHighUtilizationThreshold: 95,
+            slotHighUtilizationOperator: '>',
+            knownProductTypes: ['干货', '普通', '冷链', '危险品']
+        };
+        
+        function calculateZoneStats(zone) {
+            let totalCapacity = 0;
+            let totalUsed = 0;
+            let frozenCount = 0;
+            const productTypeVolumes = {};
+            
+            const risks = {
+                overCapacitySlots: [],
+                unknownTypeSlots: [],
+                frozenWithGoodsSlots: [],
+                frozenWithInOutSlots: [],
+                misalignedTypeSlots: [],
+                highUtilizationSlots: [],
+                zoneHighUtilization: false
+            };
+            
+            if (!zone || !zone.racks) {
+                return {
+                    totalCapacity: 0,
+                    totalUsed: 0,
+                    utilizationRate: 0,
+                    frozenCount: 0,
+                    productTypeVolumes: {},
+                    ...risks
+                };
+            }
+            
+            const allowedTypes = zone.allowedProductTypes || [];
+            
+            zone.racks.forEach(rack => {
+                if (!rack.levels) return;
+                rack.levels.forEach(level => {
+                    if (!level.slots) return;
+                    level.slots.forEach(slot => {
+                        totalCapacity += slot.capacity;
+                        totalUsed += slot.used;
+                        
+                        if (slot.isFrozen) {
+                            frozenCount++;
+                        }
+                        
+                        if (slot.productType && slot.productType !== '') {
+                            if (!productTypeVolumes[slot.productType]) {
+                                productTypeVolumes[slot.productType] = 0;
+                            }
+                            productTypeVolumes[slot.productType] += slot.used;
+                        }
+                        
+                        if (slot.used > slot.capacity) {
+                            risks.overCapacitySlots.push({
+                                id: slot.id,
+                                capacity: slot.capacity,
+                                used: slot.used
+                            });
+                        }
+                        
+                        if (slot.productType && slot.productType !== '' && 
+                            !TEST_RISK_CONFIG.knownProductTypes.includes(slot.productType)) {
+                            risks.unknownTypeSlots.push({
+                                id: slot.id,
+                                productType: slot.productType
+                            });
+                        }
+                        
+                        if (slot.productType === '') {
+                            risks.unknownTypeSlots.push({
+                                id: slot.id,
+                                productType: '(空字符串)'
+                            });
+                        }
+                        
+                        if (slot.isFrozen && slot.used > 0) {
+                            risks.frozenWithGoodsSlots.push({
+                                id: slot.id,
+                                used: slot.used
+                            });
+                        }
+                        
+                        if (slot.isFrozen && slot.hasInOutMark) {
+                            risks.frozenWithInOutSlots.push({
+                                id: slot.id
+                            });
+                        }
+                        
+                        if (slot.productType && slot.productType !== '' && 
+                            !allowedTypes.includes(slot.productType)) {
+                            risks.misalignedTypeSlots.push({
+                                id: slot.id,
+                                productType: slot.productType,
+                                allowedTypes: allowedTypes
+                            });
+                        }
+                        
+                        const slotUtilization = slot.capacity > 0 ? (slot.used / slot.capacity) * 100 : 0;
+                        let isHighSlotUtilization = false;
+                        if (TEST_RISK_CONFIG.slotHighUtilizationOperator === '>') {
+                            isHighSlotUtilization = slotUtilization > TEST_RISK_CONFIG.slotHighUtilizationThreshold;
+                        } else {
+                            isHighSlotUtilization = slotUtilization >= TEST_RISK_CONFIG.slotHighUtilizationThreshold;
+                        }
+                        
+                        if (isHighSlotUtilization && slot.used > 0) {
+                            risks.highUtilizationSlots.push({
+                                id: slot.id,
+                                utilization: slotUtilization
+                            });
+                        }
+                    });
+                });
+            });
+            
+            const utilizationRate = totalCapacity > 0 ? (totalUsed / totalCapacity) * 100 : 0;
+            
+            let isZoneHighUtilization = false;
+            if (TEST_RISK_CONFIG.zoneHighUtilizationOperator === '>') {
+                isZoneHighUtilization = utilizationRate > TEST_RISK_CONFIG.zoneHighUtilizationThreshold;
+            } else {
+                isZoneHighUtilization = utilizationRate >= TEST_RISK_CONFIG.zoneHighUtilizationThreshold;
+            }
+            risks.zoneHighUtilization = isZoneHighUtilization;
+            
+            return {
+                totalCapacity,
+                totalUsed,
+                utilizationRate,
+                frozenCount,
+                productTypeVolumes,
+                ...risks
+            };
+        }
+        
+        // 运行测试
+        function runAllTests() {
+            const results = {
+                total: 0,
+                pass: 0,
+                fail: 0,
+                statsTests: [],
+                riskTests: []
+            };
+            
+            // 统计测试
+            testCases.statsTests.forEach(test => {
+                const zone = warehouseData.zones.find(z => z.id === test.zoneId);
+                const stats = calculateZoneStats(zone);
+                
+                let actualValue;
+                switch (test.field) {
+                    case 'totalCapacity':
+                        actualValue = stats.totalCapacity;
+                        break;
+                    case 'totalUsed':
+                        actualValue = stats.totalUsed;
+                        break;
+                    case 'utilizationRate':
+                        actualValue = parseFloat(stats.utilizationRate.toFixed(2));
+                        break;
+                    case 'frozenCount':
+                        actualValue = stats.frozenCount;
+                        break;
+                    case 'productType':
+                        actualValue = stats.productTypeVolumes[test.productType] || 0;
+                        break;
+                }
+                
+                const passed = actualValue === test.expected;
+                
+                results.total++;
+                if (passed) results.pass++;
+                else results.fail++;
+                
+                results.statsTests.push({
+                    ...test,
+                    actual: actualValue,
+                    passed
+                });
+            });
+            
+            // 风险测试
+            testCases.riskTests.forEach(test => {
+                const zone = warehouseData.zones.find(z => z.id === test.zoneId);
+                const stats = calculateZoneStats(zone);
+                
+                let actualValue;
+                let passed;
+                
+                switch (test.rule) {
+                    case 'highUtilizationZone':
+                        actualValue = stats.zoneHighUtilization;
+                        passed = actualValue === test.expected;
+                        break;
+                    case 'misalignedProduct':
+                    case 'misalignedType':
+                        actualValue = stats.misalignedTypeSlots.some(s => s.id === test.slotId);
+                        passed = actualValue === test.expected;
+                        break;
+                    case 'frozenWithInOut':
+                        actualValue = stats.frozenWithInOutSlots.some(s => s.id === test.slotId);
+                        passed = actualValue === test.expected;
+                        break;
+                    case 'highUtilizationSlot':
+                        actualValue = stats.highUtilizationSlots.some(s => s.id === test.slotId);
+                        passed = actualValue === test.expected;
+                        break;
+                    case 'overCapacity':
+                        actualValue = stats.overCapacitySlots.some(s => s.id === test.slotId);
+                        passed = actualValue === test.expected;
+                        break;
+                    case 'unknownType':
+                        actualValue = stats.unknownTypeSlots.some(s => s.id === test.slotId);
+                        passed = actualValue === test.expected;
+                        break;
+                    case 'frozenWithGoods':
+                        actualValue = stats.frozenWithGoodsSlots.some(s => s.id === test.slotId);
+                        passed = actualValue === test.expected;
+                        break;
+                }
+                
+                results.total++;
+                if (passed) results.pass++;
+                else results.fail++;
+                
+                results.riskTests.push({
+                    ...test,
+                    actual: actualValue,
+                    passed
+                });
+            });
+            
+            return results;
+        }
+        
+        // 渲染结果
+        function renderResults(results) {
+            // 更新摘要
+            document.getElementById('totalCount').textContent = results.total;
+            document.getElementById('passCount').textContent = results.pass;
+            document.getElementById('failCount').textContent = results.fail;
+            
+            // 渲染统计测试
+            const statsContainer = document.getElementById('statsTests');
+            statsContainer.innerHTML = '';
+            
+            const zoneGroups = {};
+            results.statsTests.forEach(test => {
+                if (!zoneGroups[test.zoneId]) {
+                    zoneGroups[test.zoneId] = [];
+                }
+                zoneGroups[test.zoneId].push(test);
+            });
+            
+            for (const [zoneId, tests] of Object.entries(zoneGroups)) {
+                const zoneName = warehouseData.zones.find(z => z.id === zoneId)?.name || zoneId;
+                const groupDiv = document.createElement('div');
+                groupDiv.className = 'zone-group';
+                groupDiv.innerHTML = `<h3>${zoneName}</h3>`;
+                
+                tests.forEach(test => {
+                    const testDiv = document.createElement('div');
+                    testDiv.className = `test-case ${test.passed ? '' : 'fail'}`;
+                    
+                    testDiv.innerHTML = `
+                        <div class="test-header">
+                            <div class="test-name">${test.name}</div>
+                            <span class="test-status ${test.passed ? 'pass' : 'fail'}">${test.passed ? 'PASS' : 'FAIL'}</span>
+                        </div>
+                        <div class="test-values">
+                            <div class="value-box">
+                                <label>预期值</label>
+                                <div class="value">${test.expected}${test.unit || ''}</div>
+                            </div>
+                            <div class="value-box">
+                                <label>实际值</label>
+                                <div class="value ${test.passed ? '' : 'mismatch'}">${test.actual}${test.unit || ''}</div>
+                            </div>
+                            <div class="value-box">
+                                <label>结果</label>
+                                <div class="value">${test.passed ? '✓ 一致' : '✗ 不一致'}</div>
+                            </div>
+                        </div>
+                        ${test.description ? `<div class="test-description">${test.description}</div>` : ''}
+                    `;
+                    
+                    groupDiv.appendChild(testDiv);
+                });
+                
+                statsContainer.appendChild(groupDiv);
+            }
+            
+            // 渲染风险测试
+            const riskContainer = document.getElementById('riskTests');
+            riskContainer.innerHTML = '';
+            
+            const riskZoneGroups = {};
+            results.riskTests.forEach(test => {
+                if (!riskZoneGroups[test.zoneId]) {
+                    riskZoneGroups[test.zoneId] = [];
+                }
+                riskZoneGroups[test.zoneId].push(test);
+            });
+            
+            for (const [zoneId, tests] of Object.entries(riskZoneGroups)) {
+                const zoneName = warehouseData.zones.find(z => z.id === zoneId)?.name || zoneId;
+                const groupDiv = document.createElement('div');
+                groupDiv.className = 'zone-group';
+                groupDiv.innerHTML = `<h3>${zoneName}</h3>`;
+                
+                tests.forEach(test => {
+                    const testDiv = document.createElement('div');
+                    testDiv.className = `test-case ${test.passed ? '' : 'fail'}`;
+                    
+                    const expectedStr = test.expected ? '是 (应检测到)' : '否 (不应检测到)';
+                    const actualStr = test.actual ? '是 (已检测到)' : '否 (未检测到)';
+                    
+                    testDiv.innerHTML = `
+                        <div class="test-header">
+                            <div class="test-name">${test.name}</div>
+                            <span class="test-status ${test.passed ? 'pass' : 'fail'}">${test.passed ? 'PASS' : 'FAIL'}</span>
+                        </div>
+                        <div class="test-values">
+                            <div class="value-box">
+                                <label>预期值</label>
+                                <div class="value">${expectedStr}</div>
+                            </div>
+                            <div class="value-box">
+                                <label>实际值</label>
+                                <div class="value ${test.passed ? '' : 'mismatch'}">${actualStr}</div>
+                            </div>
+                            <div class="value-box">
+                                <label>结果</label>
+                                <div class="value">${test.passed ? '✓ 一致' : '✗ 不一致'}</div>
+                            </div>
+                        </div>
+                        ${test.description ? `<div class="test-description">${test.description}</div>` : ''}
+                    `;
+                    
+                    groupDiv.appendChild(testDiv);
+                });
+                
+                riskContainer.appendChild(groupDiv);
+            }
+        }
+        
+        // 绑定按钮事件
+        document.getElementById('runTests').addEventListener('click', () => {
+            const results = runAllTests();
+            renderResults(results);
+        });
+        
+        // 页面加载后自动运行
+        window.addEventListener('load', () => {
+            const results = runAllTests();
+            renderResults(results);
+        });
+    </script>
+</body>
+</html>
